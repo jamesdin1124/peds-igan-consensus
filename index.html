@@ -767,9 +767,10 @@ function buildIssues(r, list){
   fill(); S.issueEls.push(fill);
   return h('details', {class:'more issues'}, sum, h('div', {class:'more-body'},
     h('p', {class:'muted'}, '這些是會議要討論的問題。點一個選項就儲存，之後可以再改。這不是正式表決；結果用來安排會議議程。'),
-    list.map(i => issueBlock(r, i))));
+    list.map((i, n) => issueBlock(r, i, n + 1))));
 }
-function issueBlock(r, i){
+/* no = the question's number inside this card (1..n). The meeting's own issue number (i.tag) stays in the data for the summary report; it is not shown, because inside one card those numbers skip. */
+function issueBlock(r, i, no){
   const opts = Array.isArray(i.options) ? i.options : []; const name = 'iss-' + r.id + '-' + i.id;
   const scale = h('div', {class:'scale', role:'radiogroup', 'aria-label':i.topic});
   opts.concat(opts.length ? [NO_OPINION] : []).forEach(o => scale.append(h('label', null, h('input', {type:'radio', name, value:o}), o)));
@@ -804,7 +805,7 @@ function issueBlock(r, i){
   note.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); note.blur(); } });
   sync(); S.issueEls.push(sync);
   return h('div', {class:'iss'},
-    h('div', {class:'row'}, h('span', {class:'chip'}, i.tag || '議題'), h('b', null, i.topic), msg),
+    h('div', {class:'row'}, h('span', {class:'chip'}, '第 ' + no + ' 題'), h('b', null, i.topic), msg),
     h('p', {class:'iq'}, i.question), i.note ? h('p', {class:'muted', style:'font-size:.84rem'}, i.note) : null,
     opts.length ? scale : null, note, shared, tally);
 }
