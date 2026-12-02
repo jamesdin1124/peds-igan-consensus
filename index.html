@@ -766,7 +766,7 @@ function buildIssues(r, list){
   const fill = () => { const n = list.filter(i => issueAnswered(i.id)).length; sum.textContent = '會議議題：請點選你的傾向（已答 ' + n + ' / ' + list.length + '）'; };
   fill(); S.issueEls.push(fill);
   return h('details', {class:'more issues'}, sum, h('div', {class:'more-body'},
-    h('p', {class:'muted'}, '這些是會議要討論的問題。點一個選項就儲存，之後可以再改。這不是正式表決；結果用來安排會議議程。'),
+    h('p', {class:'muted'}, '這些是會議要討論的問題。題號（A1、B3…）與會議提問單相同。點一個選項就儲存，之後可以再改。這不是正式表決；結果用來安排會議議程。'),
     list.map((i, n) => issueBlock(r, i, n + 1))));
 }
 /* no = the question's number inside this card (1..n). The meeting's own issue number (i.tag) stays in the data for the summary report; it is not shown, because inside one card those numbers skip. */
@@ -804,9 +804,13 @@ function issueBlock(r, i, no){
   scale.addEventListener('change', save); note.addEventListener('change', save);
   note.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); note.blur(); } });
   sync(); S.issueEls.push(sync);
+  /* The label is the meeting question-sheet number (A1, B3 ...) taken from i.tag ("A1｜診斷與切片"); older rows without it fall back to the number inside the card. The note may end with "【影響範圍】..." which is shown on its own line. */
+  const label = /^[A-Z]\d+/.test(i.tag || '') ? String(i.tag).split('｜')[0] : '第 ' + no + ' 題';
+  const parts = String(i.note || '').split('【影響範圍】'); const noteMain = parts[0].trim(); const impact = (parts[1] || '').trim();
   return h('div', {class:'iss'},
-    h('div', {class:'row'}, h('span', {class:'chip'}, '第 ' + no + ' 題'), h('b', null, i.topic), msg),
-    h('p', {class:'iq'}, i.question), i.note ? h('p', {class:'muted', style:'font-size:.84rem'}, i.note) : null,
+    h('div', {class:'row'}, h('span', {class:'chip'}, label), h('b', null, i.topic), msg),
+    h('p', {class:'iq'}, i.question), noteMain ? h('p', {class:'muted', style:'font-size:.84rem'}, noteMain) : null,
+    impact ? h('p', {style:'font-size:.84rem'}, h('b', null, '影響範圍：'), impact) : null,
     opts.length ? scale : null, note, shared, tally);
 }
 function buildCard(r){
