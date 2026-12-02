@@ -203,6 +203,11 @@ details.extra .grid2{margin-bottom:10px}
 .iss .iq{font-size:.98rem;line-height:1.65}
 .iss .scale label{font-size:.92rem;padding:8px 14px;min-height:40px;border-radius:12px}
 details.issues>summary{font-size:.95rem;font-weight:700}
+.issues-top{border:2px solid var(--accent)}
+.issues-top h3.blk{margin:10px 0 0;font-size:1rem}
+.iss-mini{display:grid;gap:6px;border-top:1px dashed var(--line);padding-top:10px}
+.iss-mini .row{gap:8px;flex-wrap:wrap;align-items:center}
+.iss.flash{outline:2px solid var(--accent);outline-offset:4px;border-radius:8px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -528,6 +533,8 @@ function renderProgress(){
   };
   p.append(h('div', {class:'row'}, h('h2', null, '議題地圖與我的投票進度'),
     active.length ? h('span', {class:'chip ' + (todo.length ? 'warn' : 'ok')}, '已投 ' + done.length + ' / ' + active.length + ' 條') : null,
+    S.issues.length ? h('span', {class:'chip ' + (S.issues.every(i => issueAnswered(i.id)) ? 'ok' : 'warn')}, '會議議題 已答 ' + S.issues.filter(i => issueAnswered(i.id)).length + ' / ' + S.issues.length) : null,
+    S.issues.length && !S.issues.every(i => issueAnswered(i.id)) ? h('button', {class:'btn', type:'button', onclick:() => { const f = S.issues.find(i => !issueAnswered(i.id)); jumpIssue(f.id); }}, '先答會議議題 →') : null,
     todo.length ? h('button', {class:'btn', type:'button', onclick:() => jumpTo(todo[0].id)}, (done.length ? '繼續投票' : '開始投票') + ' →') : active.length ? h('span', {class:'chip ok'}, '全部投完') : null));
   if (active.length) p.append(h('div', {class:'pbar', role:'img', 'aria-label':'已投 ' + done.length + ' / ' + active.length}, h('span', {style:'width:' + (done.length / active.length * 100) + '%'})));
   p.append(h('p', {class:'muted', style:'font-size:.9rem'}, '本共識依病人的臨床路徑分 ' + lanes.length + ' 個面向，共 ' + secNums.length + ' 節 ' + all.length + ' 條。點條文編號就前往該條投票。'));
@@ -570,6 +577,7 @@ function renderList(){
   const recs = visibleRecs().filter(matches).sort((a,b) => a.grp.localeCompare(b.grp) || a.ord - b.ord);
   if (!S.recs.length){ list.append(h('div', {class:'empty'}, '目前還沒有條文。管理者載入後就會出現。')); return; }
   if (!recs.length){ list.append(h('div', {class:'empty'}, S.q ? '沒有符合搜尋的條文。' : S.filter === 'todo' ? '你已經全部投完。謝謝！' : S.filter === 'done' ? '你還沒有投任何一條。' : '沒有條文。')); return; }
+  if (S.filter === 'all' && !S.q && S.issues.length) list.append(buildIssuesTop());
   if (S.filter === 'all' && !S.q && S.intros.global) list.append(renderGlobalIntro(S.intros.global));
   if (S.filter === 'all' && !S.q && S.intros.band) list.append(renderBand(S.intros.band));
   let cur = null;
@@ -776,7 +784,7 @@ function issueBlock(r, i, no){
   opts.concat(opts.length ? [NO_OPINION] : []).forEach(o => scale.append(h('label', null, h('input', {type:'radio', name, value:o}), o)));
   const note = h('input', {type:'text', placeholder: opts.length ? '想法（可不填）' : '請寫下你的想法', 'aria-label':'想法'});
   const msg = h('span', {class:'saved'}); const tally = h('div', {class:'results', hidden:true});
-  const shared = (i.rec_codes || []).length > 1 ? h('span', {class:'muted', style:'font-size:.8rem'}, '同一題也出現在 ' + i.rec_codes.filter(c => c !== r.code).join('、') + '；回答一次即可') : null;
+  const shared = r.id === 'top' ? h('span', {class:'muted', style:'font-size:.8rem'}, '相關條文：' + (i.rec_codes || []).join('、')) : (i.rec_codes || []).length > 1 ? h('span', {class:'muted', style:'font-size:.8rem'}, '同一題也出現在 ' + i.rec_codes.filter(c => c !== r.code).join('、') + '；回答一次即可') : null;
   const sync = () => {
     const v = S.myIssue[i.id] || {};
     scale.querySelectorAll('input').forEach(x => { x.checked = x.value === v.choice; });
@@ -799,7 +807,7 @@ function issueBlock(r, i, no){
     if (error){ msg.textContent = '無法儲存：' + errText(error); return; }
     S.myIssue[i.id] = data;
     try { const s2 = await sb.rpc('issue_summary'); if (!s2.error) S.issueSum = s2.data || {}; } catch {}
-    S.issueEls.forEach(f => f());
+    S.issueEls.forEach(f => f()); renderProgress();
   };
   scale.addEventListener('change', save); note.addEventListener('change', save);
   note.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); note.blur(); } });
@@ -807,11 +815,45 @@ function issueBlock(r, i, no){
   /* The label is the meeting question-sheet number (A1, B3 ...) taken from i.tag ("A1｜診斷與切片"); older rows without it fall back to the number inside the card. The note may end with "【影響範圍】..." which is shown on its own line. */
   const label = /^[A-Z]\d+/.test(i.tag || '') ? String(i.tag).split('｜')[0] : '第 ' + no + ' 題';
   const parts = String(i.note || '').split('【影響範圍】'); const noteMain = parts[0].trim(); const impact = (parts[1] || '').trim();
-  return h('div', {class:'iss'},
+  return h('div', {class:'iss', id: r.id === 'top' ? 'iss-' + i.id : null},
     h('div', {class:'row'}, h('span', {class:'chip'}, label), h('b', null, i.topic), msg),
     h('p', {class:'iq'}, i.question), noteMain ? h('p', {class:'muted', style:'font-size:.84rem'}, noteMain) : null,
     impact ? h('p', {style:'font-size:.84rem'}, h('b', null, '影響範圍：'), impact) : null,
     opts.length ? scale : null, note, shared, tally);
+}
+/* 2026-12-02: members answer the meeting issues first, in one panel above the statements (order A1-E3 = meeting question sheet).
+   Under each statement only the label, topic and the member's current answer are shown, with a link back to the panel. */
+function issueLabel(i){ return /^[A-Z]\d+/.test(i.tag || '') ? String(i.tag).split('｜')[0] : ''; }
+function buildIssuesTop(){
+  const sum = h('h2', null, ''); const top = {id:'top', code:''};
+  const fill = () => { const n = S.issues.filter(i => issueAnswered(i.id)).length; sum.textContent = '會議議題（請先回答）　已答 ' + n + ' / ' + S.issues.length; };
+  fill(); S.issueEls.push(fill);
+  const kids = []; let blk = null;
+  S.issues.forEach((i, n) => {
+    const b = String(i.tag || '').split('｜')[1] || '';
+    const lab = issueLabel(i); const letter = lab.charAt(0);
+    if (letter && letter !== blk){ blk = letter; kids.push(h('h3', {class:'blk'}, letter + '　' + b)); }
+    kids.push(issueBlock(top, i, n + 1));
+  });
+  return h('section', {class:'panel issues-top', id:'issues-top'}, sum,
+    h('p', {class:'muted'}, '請先回答這 ' + S.issues.length + ' 題，再到下方逐條投票。議題的結果會改動條文的寫法，先答議題，對條文的判斷比較一致。題號（A1、B3…）與會議提問單相同。點一個選項就儲存，之後可以再改。這不是正式表決；結果用來安排會議議程。'),
+    kids);
+}
+function jumpIssue(id){
+  if (!$('iss-' + id)){ S.filter = 'all'; S.q = ''; $('q').value = ''; lsSet('igan.filter', 'all'); renderTabs(); renderList(); }
+  const el = $('iss-' + id); if (!el) return;
+  el.scrollIntoView({block:'start'}); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600);
+}
+function buildIssuesMini(r, list){
+  const box = h('div', {class:'iss-mini'});
+  const fill = () => {
+    box.replaceChildren(h('b', {style:'font-size:.92rem'}, '相關會議議題（在上方「會議議題」作答）'));
+    list.forEach(i => { const v = S.myIssue[i.id] || {}; const ans = v.choice || ((v.comment || '').trim() ? '已寫想法' : '');
+      box.append(h('div', {class:'row'}, h('span', {class:'chip'}, issueLabel(i) || '議題'), h('span', null, i.topic),
+        h('span', {class:'chip ' + (ans ? 'ok' : 'warn')}, ans ? '你的選擇：' + ans : '尚未回答'),
+        h('button', {type:'button', class:'btn ghost', style:'font-size:.8rem;padding:2px 10px', onclick:() => jumpIssue(i.id)}, ans ? '修改' : '前往作答'))); });
+  };
+  fill(); S.issueEls.push(fill); return box;
 }
 function buildCard(r){
   const card = h('article', {class:'rec', id:'rec-' + r.id});
@@ -829,7 +871,7 @@ function buildCard(r){
   const disc = String(r.rationale || '').split('\n').map(x => x.trim()).filter(Boolean);
   const discItems = disc.map(discItem).filter(Boolean);
   const myIss = S.issues.filter(i => (i.rec_codes || []).includes(r.code));
-  if (myIss.length) card.append(buildIssues(r, myIss));
+  if (myIss.length) card.append(buildIssuesMini(r, myIss));
   else if (discItems.length) card.append(h('details', {class:'more'}, h('summary', null, '待討論（會議用，' + discItems.length + ' 項）'), h('div', {class:'more-body'}, h('ul', {class:'refs disc'}, discItems))));
   const refs = recRefs(r);
   if (refs.length) card.append(h('details', {class:'more'}, h('summary', null, '參考文獻（' + refs.length + '）'), h('ol', {class:'refs'}, refs.map(x => h('li', {value:String(x.n)}, linkify(x.citation || ''))))));
